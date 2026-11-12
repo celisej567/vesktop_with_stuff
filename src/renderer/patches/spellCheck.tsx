@@ -32,8 +32,9 @@ addPatch({
             find: ".enableSpellCheck",
             replacement: {
                 // if (settings?.enableSpellCheck && isDesktop) { DiscordNative.onSpellcheck(openMenu(props)) } else { e.preventDefault(); openMenu(props) }
-                match: /else (\i)\.preventDefault\(\),(\i\(\i\))(?<=(\i)\??\.enableSpellCheck.+?)/,
-                replace: "else $self.onSlateContext($1, $3?.enableSpellCheck, () => $2)"
+                // Newer builds cancel a pending spellcheck first (`else cancel?.(),e.preventDefault(),...`), kept as is
+                match: /else (\i\?\.\(\),)?(\i)\.preventDefault\(\),(\i\(\i\))(?<=(\i)\??\.enableSpellCheck.+?)/,
+                replace: "else $1$self.onSlateContext($2, $4?.enableSpellCheck, () => $3)"
             }
         }
     ],
