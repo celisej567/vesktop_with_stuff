@@ -21,6 +21,8 @@
         "start:watch": "pnpm build:dev && tsx scripts/startWatch.mts",
         "test": "pnpm lint && pnpm testTypes",
         "testTypes": "tsc --noEmit",
+        "build:tauri": "cargo build --manifest-path src-tauri/Cargo.toml --locked --offline",
+        "test:tauri": "cargo test --manifest-path src-tauri/Cargo.toml --locked --offline",
         "watch": "pnpm build --watch",
         "generateMeta": "tsx scripts/utils/generateMeta.mts"
     },

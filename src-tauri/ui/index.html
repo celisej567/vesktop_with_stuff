@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Проверка видео Vesktop</title>
+    <link rel="stylesheet" href="probe.css">
+    <script src="probe.js" defer></script>
+</head>
+<body>
+    <main>
+        <h1>Проверка видеопотока</h1>
+        <p>Слева — исходный кадр, справа — кадр после передачи через видеопоток WebKit.</p>
+        <div class="frames">
+            <figure>
+                <figcaption>Исходный кадр</figcaption>
+                <canvas id="source-frame" width="32" height="24" aria-label="Исходный красный кадр"></canvas>
+            </figure>
+            <figure>
+                <figcaption>Кадр из потока</figcaption>
+                <canvas id="received-frame" width="32" height="24" aria-label="Полученный кадр"></canvas>
+            </figure>
+        </div>
+        <p id="status" role="status">Проверяем передачу кадра…</p>
+        <details>
+            <summary>Технические результаты</summary>
+            <pre id="results">Выполняется…</pre>
+        </details>
+        <p class="note">Локальный тест: подключение к Discord и доступ к аккаунту не используются.</p>
+    </main>
+</body>
+</html>

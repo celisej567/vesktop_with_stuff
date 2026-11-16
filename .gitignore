@@ -4,3 +4,8 @@ node_modules
 .DS_Store
 .idea/
 .pnpm-store/
+src-tauri/target/
+.migration/
+*.log
+vesktop-probe.log
+cookies.sqlite*

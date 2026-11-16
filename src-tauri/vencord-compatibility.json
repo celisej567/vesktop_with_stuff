@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "snapshot": "Vencord d07030c",
+  "status": "reviewed Electron snapshot; Tauri facade pending",
+  "files": {
+    "vencordDesktopMain.js": "f5f70942ad798f56097ab4c95b2090b058b9eb8f99d5366468ae083a48edd8cc",
+    "vencordDesktopPreload.js": "0777509a732afc2f9d316468fd90900b1ff5ba2844156747d5e9707d221f78f7",
+    "vencordDesktopRenderer.js": "391b3709f25ac7642dc5c32e1638c2e55a79d2806d84cb6ddad095686df54bc7",
+    "vencordDesktopRenderer.css": "f2dc03726e81af8ef67b017f6e441432580c088758a4dcd8c78b07686f650254"
+  },
+  "build_sources": {
+    "vencordDesktopMain.js.map": "877bc36affa128049103e3f4d30f35a5ff39801a4c5dc2656cc9a3b11aaba661",
+    "vencordDesktopPreload.js.map": "88d06fc251ffc31c98c3ddccd39e3af311a0b4930c7e016840035f22d69b72af"
+  }
+}

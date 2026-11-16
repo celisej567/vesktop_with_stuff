@@ -36,6 +36,7 @@ import {
     vesktopVoice
 } from "renderer/nativeVoiceExtensions";
 import { Settings, useSettings } from "renderer/settings";
+import { createCanvasVideoStream } from "renderer/utils/canvasVideoStream";
 
 import { addPatch } from "./shared";
 
@@ -69,6 +70,10 @@ interface NativeDependencies {
 }
 
 function createDiscordStream(streamId: string) {
+    if (typeof MediaStreamTrackGenerator === "undefined") {
+        return createCanvasVideoStream(consumer => voice!.setDirectFrameConsumer(streamId, consumer));
+    }
+
     const generator = new MediaStreamTrackGenerator({ kind: "video" });
     const writer = generator.writable.getWriter();
     let pendingFrames = 0;

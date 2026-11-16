@@ -1,0 +1,22 @@
+{
+  "ConsoleShortcuts": {
+    "initDevtoolsOpenEagerLoad": "VencordPluginNative_ConsoleShortcuts_initDevtoolsOpenEagerLoad"
+  },
+  "DirectFileDownload": {
+    "saveAttachment": "VencordPluginNative_DirectFileDownload_saveAttachment"
+  },
+  "OpenInApp": {
+    "resolveRedirect": "VencordPluginNative_OpenInApp_resolveRedirect"
+  },
+  "Translate": {
+    "makeDeeplTranslateRequest": "VencordPluginNative_Translate_makeDeeplTranslateRequest",
+    "makeKagiTranslateRequest": "VencordPluginNative_Translate_makeKagiTranslateRequest"
+  },
+  "VoiceMessages": {
+    "readRecording": "VencordPluginNative_VoiceMessages_readRecording"
+  },
+  "XSOverlay": {
+    "sendToOverlay": "VencordPluginNative_XSOverlay_sendToOverlay",
+    "closeSocket": "VencordPluginNative_XSOverlay_closeSocket"
+  }
+}

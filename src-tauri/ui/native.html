@@ -1,0 +1,6 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><style>
+:root{color-scheme:dark;font-family:system-ui;background:#17191f;color:#f2f3f5}body{margin:24px}
+h1{font-size:24px}.frames{display:flex;gap:20px}.frames>div{flex:1;min-width:0}canvas,video{width:100%;aspect-ratio:16/9;background:#000}p{color:#c4c8d1}
+</style><h1>Нативный медиадвижок → WebKit</h1><p>Поддельная камера C++ движка. Реальная камера и микрофон не используются.</p>
+<div class="frames"><div><p>Полученные RGBA-кадры</p><canvas id="source"></canvas></div><div><p>Видеопоток WebKit</p><video id="video" muted autoplay playsinline></video></div></div>
+<p id="status">Загрузка…</p><script src="bundle.js"></script><script src="app.js"></script></html>

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <title>3D WebGL Acceleration Viewer</title>
+    <link rel="stylesheet" href="webgl.css">
+</head>
+<body>
+    <div id="header">
+        <h1>Vesktop 3D WebGL Hardware Acceleration Viewer</h1>
+        <div class="badge" id="status-badge">GPU Active</div>
+    </div>
+
+    <div id="canvas-container">
+        <canvas id="glcanvas"></canvas>
+    </div>
+
+    <div id="info-panel">
+        <div><strong>FPS:</strong> <span id="fps">--</span></div>
+        <div><strong>WebGL:</strong> <span id="webgl-ver">Checking...</span></div>
+        <div><strong>Renderer:</strong> <span id="renderer-info">Checking...</span></div>
+        <div><strong>Vendor:</strong> <span id="vendor-info">Checking...</span></div>
+        <div><strong>Status:</strong> <span id="test-status" style="color: #a6e3a1;">Active</span></div>
+    </div>
+
+    <div class="tip">Потяните мышью для вращения 3D-модели</div>
+
+    <script src="webgl.js"></script>
+</body>
+</html>

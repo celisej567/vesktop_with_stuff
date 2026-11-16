@@ -225,6 +225,12 @@ export default ErrorBoundary.wrap(
 
         return (
             <section>
+                {(window as any).VesktopNative.app.getRuntimeCapabilities?.().experimental && (
+                    <BaseText size="md">
+                        Experimental Tauri build: settings are stored in this browser profile. Native media, OS
+                        integration and file access are not connected to this page yet.
+                    </BaseText>
+                )}
                 <OutdatedVesktopWarning />
                 <SettingsSections />
             </section>
