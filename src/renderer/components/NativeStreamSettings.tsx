@@ -14,6 +14,7 @@ import { classNameFactory } from "@vencord/types/api/Styles";
 import {
     Button,
     Card,
+    ErrorBoundary,
     Heading,
     HeadingTertiary,
     Margins,
@@ -230,6 +231,7 @@ function StreamPreview({ guildId }: { guildId: string | null }) {
     if (!streamId) return <Paragraph>Starting preview...</Paragraph>;
 
     const { Video } = MediaEngineStore.getMediaEngine() as any;
+    if (!Video) return <Paragraph>Preview unavailable. You can still start the stream.</Paragraph>;
     return (
         <Video streamId={streamId} className={cl("preview-video")} style={{ width: "60%", aspectRatio: "16 / 9" }} />
     );
@@ -259,6 +261,13 @@ function StreamSettingsModal({
         if (windowApp && !touched) setAudioSource(windowApp.pid);
     }, [windowApp]);
 
+    const StreamHeading = HeadingTertiary ?? "h4";
+    const StreamCard = Card ?? "div";
+    if (!HeadingTertiary || !Card) {
+        const missing = [!HeadingTertiary && "HeadingTertiary", !Card && "Card"].filter(Boolean);
+        console.warn("[Vesktop] Stream settings missing components:", missing.join(", "));
+    }
+
     return (
         <Modal
             {...modalProps}
@@ -269,13 +278,15 @@ function StreamSettingsModal({
                 { text: running ? "Apply" : "Go Live", onClick: () => submit(audioSource) }
             ]}
         >
-            <HeadingTertiary className={Margins.bottom8}>What you're streaming</HeadingTertiary>
-            <Card className={cl("card", "preview")}>
-                <StreamPreview guildId={guildId} />
-            </Card>
+            <StreamHeading className={Margins.bottom8}>What you're streaming</StreamHeading>
+            <StreamCard className={cl("card", "preview")}>
+                <ErrorBoundary fallback={() => <span>Preview unavailable. You can still start the stream.</span>}>
+                    <StreamPreview guildId={guildId} />
+                </ErrorBoundary>
+            </StreamCard>
 
-            <HeadingTertiary className={Margins.bottom8}>Stream Settings</HeadingTertiary>
-            <Card className={cl("card")}>
+            <StreamHeading className={Margins.bottom8}>Stream Settings</StreamHeading>
+            <StreamCard className={cl("card")}>
                 <div className={cl("quality")}>
                     <section className={cl("quality-section")}>
                         <Heading tag="h5">Resolution</Heading>
@@ -324,7 +335,7 @@ function StreamSettingsModal({
                     }}
                     extra={windowApp}
                 />
-            </Card>
+            </StreamCard>
         </Modal>
     );
 }
@@ -489,12 +500,32 @@ function ownStreamSourceId(): string | null {
 export function openNativeStreamSettings(guildId: string | null) {
     return openModalPromise<{ audioSource: NativeAudioSource } | undefined>(
         (props, done) => (
-            <StreamSettingsModal
-                modalProps={props}
-                guildId={guildId}
-                submit={audioSource => done({ audioSource })}
-                cancel={() => done(undefined)}
-            />
+            <ErrorBoundary
+                onError={({ error, errorInfo }) => {
+                    window.VesktopDiscordVoice?.engine?.consoleLog?.(
+                        "error",
+                        `[Vesktop] Stream settings render failed: ${error.stack ?? error.message}\n${errorInfo.componentStack ?? ""}`
+                    );
+                }}
+                fallback={() => (
+                    <div role="dialog" aria-label="Screen share settings">
+                        <p>Stream settings could not be displayed.</p>
+                        <button type="button" onClick={() => done(undefined)}>
+                            Cancel
+                        </button>
+                        <button type="button" onClick={() => done({ audioSource: null })}>
+                            Go Live without audio
+                        </button>
+                    </div>
+                )}
+            >
+                <StreamSettingsModal
+                    modalProps={props}
+                    guildId={guildId}
+                    submit={audioSource => done({ audioSource })}
+                    cancel={() => done(undefined)}
+                />
+            </ErrorBoundary>
         ),
         undefined
     );
