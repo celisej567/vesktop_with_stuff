@@ -9,7 +9,13 @@
 
 import { Paragraph } from "@vencord/types/components";
 import { Alerts, Select, TextInput, useEffect, useState } from "@vencord/types/webpack/common";
-import { applyVideoEncoderPreference, applyVideoEncoderTuning, getVideoEncoders } from "renderer/nativeVoiceExtensions";
+import {
+    applyCapturePipelineMode,
+    applyVideoEncoderPreference,
+    applyVideoEncoderTuning,
+    getVideoEncoders,
+    vesktopVoice
+} from "renderer/nativeVoiceExtensions";
 
 import { SimpleErrorBoundary } from "../SimpleErrorBoundary";
 import { SettingsComponent } from "./Settings";
@@ -71,6 +77,7 @@ export const NativeVoiceToggle: SettingsComponent = ({ settings }) => {
             ))}
             {engines.active === "vesktop" && <VideoEncoderPicker settings={settings} />}
             {engines.active === "vesktop" && <VideoEncoderTuning settings={settings} />}
+            {engines.active === "vesktop" && <CapturePipelinePicker settings={settings} />}
         </SimpleErrorBoundary>
     );
 };
@@ -80,6 +87,34 @@ const FAMILY_LABELS = {
     amf: "AMD (AMF)",
     vaapi: "AMD / Intel (VA-API)"
 } as const;
+
+const CapturePipelinePicker: SettingsComponent = ({ settings }) => {
+    const engine = vesktopVoice();
+    if (!engine?.setCapturePipelineMode) return null;
+    const mode = settings.nativeVoiceCapturePipeline ?? engine.getCapturePipelineMode?.() ?? "hybrid";
+
+    const options = [
+        { label: "Auto", value: "auto" },
+        { label: "Hybrid", value: "hybrid" },
+        { label: "GPU-resident", value: "gpu-resident" }
+    ] as const;
+
+    return (
+        <>
+            <Paragraph>Screen share capture pipeline:</Paragraph>
+            <Select
+                options={[...options]}
+                isSelected={v => v === mode}
+                select={(v: NonNullable<typeof settings.nativeVoiceCapturePipeline>) => {
+                    settings.nativeVoiceCapturePipeline = v;
+                    applyCapturePipelineMode();
+                }}
+                serialize={String}
+                closeOnSelect
+            />
+        </>
+    );
+};
 
 // vesktop_media: which encoder H.264 / H.265 use (VP8 is always libvpx). The GPU encoders offered are the ones that
 // open on this machine

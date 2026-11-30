@@ -26,7 +26,7 @@ import { createAboutWindow } from "./about";
 import { initArRPC } from "./arrpc";
 import { CommandLine } from "./cli";
 import { BrowserUserAgent, DATA_DIR, DEFAULT_HEIGHT, DEFAULT_WIDTH, MIN_HEIGHT, MIN_WIDTH } from "./constants";
-import { isNativeVoiceEnabled } from "./discordVoice";
+import { getVoiceEngine, isNativeVoiceEnabled } from "./discordVoice";
 import { AppEvents } from "./events";
 import { sendRendererCommand } from "./ipcCommands";
 import { darwinURL } from "./main";
@@ -410,6 +410,17 @@ function createMainWindow() {
 
     const win = (mainWin = new BrowserWindow(buildBrowserWindowOptions()));
     traceStartupWindow(win);
+
+    if (getVoiceEngine() === "vesktop") {
+        const updatePreviewVisibility = () => {
+            if (!win.webContents.isDestroyed())
+                win.webContents.send(IpcEvents.NATIVE_VOICE_PREVIEW_VISIBILITY, win.isVisible() && !win.isMinimized());
+        };
+        win.on("minimize", updatePreviewVisibility);
+        win.on("restore", updatePreviewVisibility);
+        win.on("hide", updatePreviewVisibility);
+        win.on("show", updatePreviewVisibility);
+    }
 
     win.setMenuBarVisibility(false);
     if (process.platform === "darwin" && Settings.store.nativeTitleBar) win.setWindowButtonVisibility(false);

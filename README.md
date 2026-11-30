@@ -39,21 +39,40 @@ With Vesktop Media:
 
 x86-64 only: Linux, Windows 10 (2004 or newer) and 11. Without Vesktop Media (no submodule or no build tools) it builds and works as regular Vesktop.
 
+See the [Vesktop Media screen sharing guide](packages/vesktop_media/README.md#linux-screen-share-capture-modes) for Linux capture modes and their requirements.
+
 ## Building
 
+Use Node.js 22.12 or newer and the pnpm version declared in `package.json`.
+
 ```sh
-git clone --recursive <this repository>   # or: git submodule update --init
+git clone --recurse-submodules https://git.raphmap.ru/celisej567/vesktop_with_stuff.git Vesktop
 cd Vesktop
-pnpm i
+pnpm install --frozen-lockfile
+pnpm exec install-electron               # fetch Electron before running the addon tests
+VESKTOP_REQUIRE_MEDIA=1 pnpm build          # fail if the native engine cannot be built
 pnpm start                                # builds Vesktop Media too
 pnpm package --linux pacman --x64         # a package (the engine is x86-64 only)
 ```
 
 Windows: the same commands; Vesktop Media then needs Visual Studio 2022 (or its Build Tools) with the C++ workload,
 LLVM 22, CMake, Ninja and Rust ([details](packages/vesktop_media/docs/11-windows.md)).
+In PowerShell set `$env:VESKTOP_REQUIRE_MEDIA = '1'` before `pnpm build`. The build copies the native engine to
+`dist/vesktop_media` on both platforms.
 
-On Linux Vesktop Media needs clang, cmake, ninja, nasm, autotools, cargo and a few development headers; the first build
-downloads and compiles about 2 GB. Details: [packages/vesktop_media/README.md](packages/vesktop_media/README.md),
+For an existing checkout, run `git submodule update --init --recursive` before building. The first Linux build
+downloads and compiles dependencies. For the Linux toolchain and system packages see [packages/vesktop_media/README.md](packages/vesktop_media/README.md),
 [docs](packages/vesktop_media/docs/README.md). `VESKTOP_SKIP_MEDIA=1` builds without it.
+
+On Linux, the Chromium presentation smoke test uses Xvfb and the Electron binary from the install above:
+
+```sh
+timeout 35 xvfb-run -a env -u WAYLAND_DISPLAY XDG_SESSION_TYPE=x11 \
+    node_modules/electron/dist/electron --ozone-platform=x11 --disable-gpu scripts/tests/nativeVoiceVideoPresentation.cjs
+```
+
+After building the native addon, prefix the same command with
+`VV_PRESENTATION_DECODED=H264 VESKTOP_MEDIA_DECODER=software` to test frames from fake SFU.
+On hosts with CUDA decoding, use `VV_PRESENTATION_DECODED=H264 VV_PRESENTATION_FORMAT=NV12 VESKTOP_MEDIA_DECODER=cuda`.
 
 Original Vesktop README: [orig_readme.md](orig_readme.md).

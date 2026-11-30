@@ -45,6 +45,8 @@ interface VesktopVoiceEngine {
     setVideoInputDeviceOptions(deviceId: string, options: NativeCameraOptions): void;
     getNativeScreenSharePickedSource(): { sourceType: "screen" | "window"; appId: string } | null;
     setVideoEncoderPreference(preference: string): void;
+    getCapturePipelineMode?(): string;
+    setCapturePipelineMode?(mode: string): void;
     setVideoEncoderTuning?(tuning: { preset: string; aq: string; bufferMs: number }): void;
     getVideoEncoders(): {
         h264: string;
@@ -181,6 +183,11 @@ export function storeCameraOptions(guid: string, options: NativeCameraOptions) {
         [guid]: plainOptions(options)
     };
     setCameraOptions(guid, options);
+}
+
+export function applyCapturePipelineMode() {
+    const mode = Settings.store.nativeVoiceCapturePipeline;
+    if (mode) vesktopVoice()?.setCapturePipelineMode?.(mode);
 }
 
 /** H.264 / H.265 encoder preference (Settings: nativeVoiceVideoEncoder) */

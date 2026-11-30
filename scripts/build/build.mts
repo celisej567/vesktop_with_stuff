@@ -97,12 +97,17 @@ async function copyLibVesktop() {
 // dependencies on the first build); without them Vesktop is built without it. VESKTOP_SKIP_MEDIA=1 skips it
 async function buildVesktopMedia() {
     const win = process.platform === "win32";
+    const required = process.env.VESKTOP_REQUIRE_MEDIA === "1";
+    if (required && ((process.platform !== "linux" && !win) || process.env.VESKTOP_SKIP_MEDIA === "1")) {
+        throw new Error("VESKTOP_REQUIRE_MEDIA=1 needs a Linux or Windows build with VESKTOP_SKIP_MEDIA unset");
+    }
     if ((process.platform !== "linux" && !win) || process.env.VESKTOP_SKIP_MEDIA === "1") return;
 
     const dir = "./packages/vesktop_media";
     const script = win ? `${dir}/scripts/build.ps1` : `${dir}/scripts/build.sh`;
     // a git submodule: empty until `git submodule update --init`
     if (!existsSync(script)) {
+        if (required) throw new Error("Vesktop Media is required. Run git submodule update --init --recursive");
         console.warn("packages/vesktop_media is not checked out (git submodule update --init). Building without it");
         return;
     }
@@ -117,6 +122,7 @@ async function buildVesktopMedia() {
               env: { ...process.env, BUILD_TYPE: isDev ? "RelWithDebInfo" : "Release" }
           });
     if (result.status !== 0) {
+        if (required) throw new Error("The Vesktop Media build failed", { cause: result.error });
         console.warn("Failed to build vesktop_media (see above). Building without Vesktop's own voice engine");
         return;
     }

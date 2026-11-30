@@ -17,6 +17,7 @@
 //
 // Settings.voiceEngine picks one: "webrtc" (Chromium, the web app's default), "discord" or "vesktop".
 
+import { BrowserWindow } from "electron";
 import { existsSync, mkdirSync, readdirSync, statSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
@@ -145,11 +146,17 @@ if (Settings.store.voiceEngine == null) {
 }
 
 /** The engine in use: the selected one, or WebRTC if it isn't available */
-export function getVoiceEngine(): VoiceEngine {
+function resolveVoiceEngine(): VoiceEngine {
     const engine = Settings.store.voiceEngine ?? "webrtc";
     if (engine === "discord" && !discordVoicePath) return "webrtc";
     if (engine === "vesktop" && !getVesktopMediaPath()) return "webrtc";
     return engine;
+}
+
+const activeVoiceEngine = resolveVoiceEngine();
+
+export function getVoiceEngine(): VoiceEngine {
+    return activeVoiceEngine;
 }
 
 export function isNativeVoiceEnabled() {
@@ -178,6 +185,11 @@ function getDiscordVoiceInfo(): DiscordVoiceInfo | null {
         logDir
     });
 }
+
+handleSync(IpcEvents.NATIVE_VOICE_PREVIEW_VISIBILITY, event => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    return !win || (win.isVisible() && !win.isMinimized());
+});
 
 handleSync(IpcEvents.NATIVE_VOICE_GET_INFO, () => getDiscordVoiceInfo());
 // For the engine picker: what is available and what runs
