@@ -33,13 +33,14 @@ import { handle, handleSync } from "./utils/ipcWrappers";
 import { PopoutWindows } from "./utils/popout";
 import { isDeckGameMode, showGamePage } from "./utils/steamOS";
 import { isValidVencordInstall } from "./utils/vencordLoader";
+import { suppressVesktopStartupUpdatePrompt } from "./utils/vencordRenderer";
 import { VENCORD_FILES_DIR } from "./vencordFilesDir";
 
 handleSync(IpcEvents.GET_VENCORD_PRELOAD_SCRIPT, () =>
     readFileSync(join(VENCORD_FILES_DIR, "vencordDesktopPreload.js"), "utf-8")
 );
 handleSync(IpcEvents.GET_VENCORD_RENDERER_SCRIPT, () =>
-    readFileSync(join(VENCORD_FILES_DIR, "vencordDesktopRenderer.js"), "utf-8")
+    suppressVesktopStartupUpdatePrompt(readFileSync(join(VENCORD_FILES_DIR, "vencordDesktopRenderer.js"), "utf-8"))
 );
 
 const VESKTOP_RENDERER_JS_PATH = join(__dirname, "renderer.js");
