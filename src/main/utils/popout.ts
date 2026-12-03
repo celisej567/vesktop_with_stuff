@@ -93,7 +93,9 @@ export function createOrFocusPopup(key: string, features: string) {
         action: "allow",
         overrideBrowserWindowOptions: {
             ...DEFAULT_POPOUT_OPTIONS,
-            ...parseWindowFeatures(features)
+            ...parseWindowFeatures(features),
+            // Discord popouts can request a frameless window without providing a draggable header.
+            ...(process.platform === "linux" && { frame: true, titleBarStyle: "default" as const, movable: true })
         }
     };
 }
