@@ -8,18 +8,24 @@ import "./startupTiming";
 import "./cli";
 import "./updater";
 import "./ipc";
+import "./rpc";
 import "./userAssets";
 import "./vesktopProtocol";
-
 import { app, BrowserWindow, crashReporter, nativeTheme } from "electron";
+import { parseShortcutCommand } from "shared/utils/keybind";
 
+// eslint-disable-next-line no-duplicate-imports
+import { CommandLine } from "./cli";
 import { DATA_DIR } from "./constants";
 import { createFirstLaunchTour } from "./firstLaunch";
-import { createWindows, mainWin } from "./mainWindow";
+import { initSocket } from "./ipcSocket";
+import { initKeybinds, runShortcutCommand } from "./keybinds";
+import { createWindows, mainWin, openDeepLink } from "./mainWindow";
 import { registerMediaPermissionsHandler } from "./mediaPermissions";
 import { registerScreenShareHandler } from "./screenShare";
 import { Settings, State } from "./settings";
 import { setAsDefaultProtocolClient } from "./utils/setAsDefaultProtocolClient";
+import { showWindow } from "./utils/showWindow";
 import { isDeckGameMode } from "./utils/steamOS";
 
 console.log("Vesktop v" + app.getVersion());
@@ -31,6 +37,7 @@ crashReporter.start({ uploadToServer: false });
 // Make the Vencord files use our DATA_DIR
 process.env.VENCORD_USER_DATA_DIR = DATA_DIR;
 
+const webRtcSelected = (Settings.store.voiceEngine ?? "webrtc") === "webrtc";
 const isLinux = process.platform === "linux";
 
 export let enableHardwareAcceleration = true;
@@ -38,7 +45,8 @@ export let enableHardwareAcceleration = true;
 function init() {
     setAsDefaultProtocolClient("discord");
 
-    const { disableSmoothScroll, hardwareAcceleration, hardwareVideoAcceleration } = Settings.store;
+    const { disableSmoothScroll, hardwareAcceleration, hardwareVideoAcceleration, hardwareVideoEncoding } =
+        Settings.store;
 
     const enabledFeatures = new Set(app.commandLine.getSwitchValue("enable-features").split(","));
     const disabledFeatures = new Set(app.commandLine.getSwitchValue("disable-features").split(","));
@@ -49,8 +57,11 @@ function init() {
         enableHardwareAcceleration = false;
         app.disableHardwareAcceleration();
     } else {
-        if (hardwareVideoAcceleration) {
+        if (hardwareVideoEncoding && webRtcSelected) {
             enabledFeatures.add("AcceleratedVideoEncoder");
+        }
+
+        if (hardwareVideoAcceleration) {
             enabledFeatures.add("AcceleratedVideoDecoder");
 
             if (isLinux) {
@@ -112,20 +123,29 @@ function init() {
     // In the Flatpak on SteamOS the theme is detected as light, but SteamOS only has a dark mode, so we just override it
     if (isDeckGameMode) nativeTheme.themeSource = "dark";
 
-    app.on("second-instance", (_event, _cmdLine, _cwd, data: any) => {
-        if (data.IS_DEV) app.quit();
-        else if (mainWin) {
-            if (mainWin.isMinimized()) mainWin.restore();
-            if (!mainWin.isVisible()) mainWin.show();
-            mainWin.focus();
+    app.on("second-instance", (_event, cmdLine, _cwd, data: any) => {
+        if (data?.runShortcut) {
+            const command = parseShortcutCommand(data.runShortcut);
+            if (command) runShortcutCommand(command);
+            return;
         }
+
+        if (data?.IS_DEV) return app.quit();
+        if (!mainWin) return;
+
+        const deepLink = cmdLine.find(arg => arg.startsWith("discord://"));
+        if (deepLink) openDeepLink(deepLink);
+
+        showWindow(mainWin);
     });
 
     app.whenReady().then(async () => {
         if (process.platform === "win32") app.setAppUserModelId("dev.vencord.vesktop");
 
-        registerScreenShareHandler();
+        if (webRtcSelected) registerScreenShareHandler();
         registerMediaPermissionsHandler();
+        initKeybinds();
+        initSocket();
 
         bootstrap();
 
@@ -135,14 +155,19 @@ function init() {
     });
 }
 
-if (!app.requestSingleInstanceLock({ IS_DEV })) {
-    if (IS_DEV) {
+const runShortcut = CommandLine.values["run-shortcut"];
+
+if (!app.requestSingleInstanceLock({ IS_DEV, runShortcut })) {
+    if (IS_DEV && !runShortcut) {
         console.log("Vesktop is already running. Quitting previous instance...");
         init();
     } else {
         console.log("Vesktop is already running. Quitting...");
         app.quit();
     }
+} else if (runShortcut) {
+    console.error("Vesktop is not running, so --run-shortcut has no effect");
+    app.exit(1);
 } else {
     init();
 }
@@ -158,7 +183,12 @@ async function bootstrap() {
 // MacOS only event
 export let darwinURL: string | undefined;
 app.on("open-url", (_, url) => {
-    darwinURL = url;
+    if (mainWin) {
+        openDeepLink(url);
+        showWindow(mainWin);
+    } else {
+        darwinURL = url;
+    }
 });
 
 app.on("window-all-closed", () => {
@@ -168,11 +198,13 @@ app.on("window-all-closed", () => {
 // Sets the WebRTC IP handling policy for all current and future windows.
 // Switching to "default_public_and_private_interfaces" may fix calls stuck at "DTLS Connecting" when using VPNs, Tailscale, etc.
 // https://github.com/Vencord/Vesktop/issues/876
-app.on("web-contents-created", (_event, contents) => {
-    contents.setWebRTCIPHandlingPolicy(Settings.store.webRTCIPHandlingPolicy ?? "default");
-});
-Settings.addChangeListener("webRTCIPHandlingPolicy", () => {
-    for (const win of BrowserWindow.getAllWindows()) {
-        win.webContents.setWebRTCIPHandlingPolicy(Settings.store.webRTCIPHandlingPolicy ?? "default");
-    }
-});
+if (webRtcSelected) {
+    app.on("web-contents-created", (_event, contents) => {
+        contents.setWebRTCIPHandlingPolicy(Settings.store.webRTCIPHandlingPolicy ?? "default");
+    });
+    Settings.addChangeListener("webRTCIPHandlingPolicy", () => {
+        for (const win of BrowserWindow.getAllWindows()) {
+            win.webContents.setWebRTCIPHandlingPolicy(Settings.store.webRTCIPHandlingPolicy ?? "default");
+        }
+    });
+}

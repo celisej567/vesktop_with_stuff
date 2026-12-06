@@ -4,16 +4,18 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import type { LinkData, Node, PatchBay as PatchBayType } from "@vencord/venmic";
 import { execFile } from "child_process";
-import { app, ipcMain } from "electron";
 import { readFileSync } from "fs";
 import { join } from "path";
+
+import type { LinkData, Node, PatchBay as PatchBayType } from "@vencord/venmic";
+import { app } from "electron";
 import { IpcEvents } from "shared/IpcEvents";
 import { STATIC_DIR } from "shared/paths";
 
 import { isNativeVoiceEnabled } from "./discordVoice";
 import { Settings } from "./settings";
+import { handle } from "./utils/ipcWrappers";
 
 let PatchBay: typeof PatchBayType | undefined;
 let patchBayInstance: PatchBayType | undefined;
@@ -108,7 +110,7 @@ function buildLinkData({ include, exclude }: { include?: Node[]; exclude?: Node[
     return data;
 }
 
-ipcMain.handle(IpcEvents.VIRT_MIC_LIST, () => {
+handle(IpcEvents.VIRT_MIC_LIST, () => {
     const audioPid = getRendererAudioServicePid();
 
     const { granularSelect } = Settings.store.audio ?? {};
@@ -120,19 +122,19 @@ ipcMain.handle(IpcEvents.VIRT_MIC_LIST, () => {
     return targets ? { ok: true, targets, hasPipewirePulse } : { ok: false, isGlibCxxOutdated };
 });
 
-ipcMain.handle(IpcEvents.VIRT_MIC_START, (_, include: Node[]) => {
+handle(IpcEvents.VIRT_MIC_START, (_, include: Node[]) => {
     return obtainVenmic()?.link(buildLinkData({ include }));
 });
 
-ipcMain.handle(IpcEvents.VIRT_MIC_START_SYSTEM, (_, exclude: Node[]) => {
+handle(IpcEvents.VIRT_MIC_START_SYSTEM, (_, exclude: Node[]) => {
     return obtainVenmic()?.link(buildLinkData({ exclude }));
 });
 
-ipcMain.handle(IpcEvents.VIRT_MIC_UNMUTE, () => {
+handle(IpcEvents.VIRT_MIC_UNMUTE, () => {
     return obtainVenmic()?.unmute();
 });
 
-ipcMain.handle(IpcEvents.VIRT_MIC_STOP, () => obtainVenmic()?.unlink());
+handle(IpcEvents.VIRT_MIC_STOP, () => obtainVenmic()?.unlink());
 
 // Native voice engine (see discordVoice.ts): discord_voice captures stream audio by process id.
 // Lists every app connected to the sound server, not just the ones currently playing audio (venmic only sees
@@ -187,7 +189,7 @@ function listPactlClients() {
     });
 }
 
-ipcMain.handle(IpcEvents.NATIVE_VOICE_LIST_AUDIO_APPS, async () => {
+handle(IpcEvents.NATIVE_VOICE_LIST_AUDIO_APPS, async () => {
     const ownPids = new Set(app.getAppMetrics().map(proc => String(proc.pid)));
 
     const clients = (await listPulseClients()) ?? (await listPactlClients());
@@ -221,7 +223,7 @@ function steamAppIdOf(pid: string) {
     }
 }
 
-ipcMain.handle(IpcEvents.NATIVE_VOICE_FIND_AUDIO_APP, async (_, appId: string) => {
+handle(IpcEvents.NATIVE_VOICE_FIND_AUDIO_APP, async (_, appId: string) => {
     const ownPids = new Set(app.getAppMetrics().map(proc => String(proc.pid)));
     const clients = ((await listPulseClients()) ?? (await listPactlClients()) ?? []).filter(
         c => c.pid && !ownPids.has(c.pid) && !IgnoredAudioClients.has(c.name.trim())

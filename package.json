@@ -1,6 +1,6 @@
 {
-    "name": "vesktop",
-    "version": "1.6.7",
+    "name": "vesktop-with-stuff",
+    "version": "1.7.2",
     "private": true,
     "description": "Vesktop is a custom Discord desktop app",
     "keywords": [],
@@ -14,51 +14,45 @@
         "buildLibVesktop": "pnpm -C packages/libvesktop install && pnpm -C packages/libvesktop run build",
         "package": "pnpm build && electron-builder",
         "package:dir": "pnpm build && electron-builder --dir",
-        "lint": "eslint",
+        "lint": "oxlint src scripts packages/discord-rpc",
         "lint:fix": "pnpm lint --fix",
-        "start": "pnpm build && electron .",
-        "start:dev": "pnpm build:dev && electron .",
+        "fmt": "oxfmt",
+        "fmt:check": "oxfmt --check",
+        "start": "pnpm build && electron --enable-source-maps .",
+        "start:dev": "pnpm build:dev && electron --enable-source-maps .",
         "start:watch": "pnpm build:dev && tsx scripts/startWatch.mts",
-        "test": "pnpm lint && pnpm testTypes",
+        "test": "pnpm lint && pnpm testTypes && node --import tsx --test scripts/tests/*.test.ts",
         "testTypes": "tsc --noEmit",
         "watch": "pnpm build --watch",
         "generateMeta": "tsx scripts/utils/generateMeta.mts"
     },
     "dependencies": {
-        "arrpc": "github:Vencord/arrpc#1dc801e8ea14d96ce8dccff416417614f058afb8",
-        "electron-updater": "6.6.2"
+        "electron-updater": "6.6.2",
+        "uiohook-napi": "^1.5.5"
     },
     "optionalDependencies": {
-        "@vencord/venmic": "^7.2.3"
+        "@vencord/venmic": "^7.2.5"
     },
     "devDependencies": {
         "@fal-works/esbuild-plugin-global-externals": "^2.1.2",
-        "@stylistic/eslint-plugin": "^5.10.0",
-        "@types/node": "^26.6.2",
+        "@types/node": "^26.6.5",
         "@types/react": "19.2.9",
-        "@vencord/types": "^1.15.1",
-        "dotenv": "^17.3.1",
-        "electron": "44.4.3",
-        "electron-builder": "^26.16.1",
+        "@vencord/types": "1.15.19",
+        "discord-rpc": "workspace:*",
+        "electron": "45.5.0",
+        "electron-builder": "^26.18.0",
         "esbuild": "^0.28.2",
-        "eslint": "^10.11.0",
-        "eslint-import-resolver-alias": "^1.1.2",
-        "eslint-plugin-path-alias": "^2.1.0",
-        "eslint-plugin-prettier": "^5.5.6",
-        "eslint-plugin-react": "^7.37.5",
         "eslint-plugin-simple-header": "^1.2.2",
-        "eslint-plugin-simple-import-sort": "^14.0.0",
-        "eslint-plugin-unused-imports": "^4.4.1",
         "libvesktop": "link:packages/libvesktop",
-        "prettier": "^3.9.8",
+        "oxfmt": "^0.78.0",
+        "oxlint": "^1.93.0",
         "source-map-support": "^0.5.21",
         "tsx": "^4.23.15",
         "type-fest": "^5.10.0",
         "typescript": "^6.0.3",
-        "typescript-eslint": "^8.70.0",
         "xml-formatter": "^3.6.7"
     },
-    "packageManager": "pnpm@11.9.0",
+    "packageManager": "pnpm@12.21.0",
     "engines": {
         "node": ">=22",
         "pnpm": ">=11"
@@ -87,6 +81,7 @@
         ],
         "beforePack": "scripts/build/beforePack.mjs",
         "afterPack": "scripts/build/afterPack.mjs",
+        "npmRebuild": false,
         "toolsets": {
             "appimage": "1.0.3"
         },
@@ -207,7 +202,8 @@
         },
         "rpm": {
             "fpm": [
-                "--rpm-rpmbuild-define=_build_id_links none"
+                "--rpm-rpmbuild-define=_build_id_links none",
+                "--rpm-rpmbuild-define=_rpmformat 4"
             ]
         },
         "electronFuses": {

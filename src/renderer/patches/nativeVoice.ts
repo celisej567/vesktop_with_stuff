@@ -28,6 +28,7 @@ import { noiseDescription, NoiseModelPicker } from "renderer/components/NoiseMod
 import {
     applyNoiseModel,
     applyStoredCameraOptions,
+    applyCapturePipelineMode,
     applyVideoEncoderPreference,
     applyVideoEncoderTuning,
     hasNoiseModels,
@@ -606,6 +607,7 @@ if (voice) {
             FluxDispatcher.subscribe("STREAM_STOP", onOwnStreamEnd);
             applyStoredCameraOptions();
             applyVideoEncoderPreference();
+            applyCapturePipelineMode();
             applyVideoEncoderTuning();
             applyNoiseModel();
         }

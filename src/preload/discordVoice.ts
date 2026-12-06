@@ -7,18 +7,12 @@
 // Loads the official client's discord_voice module into this (non-sandboxed) renderer, exactly like
 // Discord desktop does, and exposes it to the main world. See main/discordVoice.ts
 
+import { ipcRenderer } from "electron/renderer";
 import type { DiscordVoiceInfo } from "main/discordVoice";
 import { IpcEvents } from "shared/IpcEvents";
 
+import { hookVideoSinks } from "./nativeVoiceVideoSinks";
 import { invoke, sendSync } from "./typedIpc";
-
-type DirectFrameConsumer = (frame: VideoFrame | null) => void;
-
-interface FrameImageData {
-    width: number;
-    height: number;
-    data: Uint8ClampedArray;
-}
 
 function createDiscordNativeShim(info: DiscordVoiceInfo, features: Set<string>) {
     const appSettings = sendSync<Record<string, unknown>>(IpcEvents.NATIVE_VOICE_GET_SETTINGS);
@@ -50,99 +44,6 @@ function createDiscordNativeShim(info: DiscordVoiceInfo, features: Set<string>) 
         },
         app: {
             relaunch: () => invoke(IpcEvents.RELAUNCH)
-        }
-    };
-}
-
-/**
- * The official client renders remote video with `window.createDiscordStream`, a function only present in
- * Discord's patched Electron. It turns frames that discord_voice writes into shared memory into a MediaStream.
- *
- * We can't do that, so instead we hook the "direct" video sink functions and route them to the regular
- * frame callback sink (setVideoOutputSink), which hands us RGBA frames. Those are turned into VideoFrames
- * and sent to the main world, where they are fed into a MediaStreamTrackGenerator (see renderer/nativeVoice.ts)
- */
-function hookVideoSinks(raw: any) {
-    const setVideoOutputSink = raw.setVideoOutputSink as (
-        streamId: string,
-        cb?: Function,
-        useImageData?: boolean
-    ) => void;
-    const signalVideoOutputSinkReady = raw.signalVideoOutputSinkReady as (streamId: string) => void;
-
-    // sinks registered by index.js (getNextVideoOutputFrame, used for previews & screenshots)
-    const callbackSinks = new Map<string, (frame: FrameImageData) => void>();
-    const directSinks = new Set<string>();
-    const directConsumers = new Map<string, DirectFrameConsumer>();
-
-    function deliverDirectFrame(streamId: string, image: FrameImageData) {
-        const consumer = directConsumers.get(streamId);
-        if (!consumer) return;
-
-        // Ownership of the frame is passed to the main world (contextBridge doesn't copy VideoFrames)
-        const frame = new VideoFrame(image.data, {
-            format: "RGBX",
-            codedWidth: image.width,
-            codedHeight: image.height,
-            timestamp: Math.round(performance.now() * 1000)
-        });
-
-        try {
-            consumer(frame);
-        } catch (e) {
-            frame.close();
-            console.error("[NativeVoice] Failed to deliver video frame", e);
-        }
-    }
-
-    function updateSink(streamId: string) {
-        const callbackSink = callbackSinks.get(streamId);
-        const isDirect = directSinks.has(streamId);
-
-        if (!callbackSink && !isDirect) {
-            setVideoOutputSink(streamId);
-            return;
-        }
-
-        setVideoOutputSink(
-            streamId,
-            (image: FrameImageData) => {
-                if (isDirect) deliverDirectFrame(streamId, image);
-
-                // index.js' callback signals readiness itself
-                if (callbackSink) callbackSink(image);
-                else signalVideoOutputSinkReady(streamId);
-            },
-            true
-        );
-    }
-
-    raw.setVideoOutputSink = (streamId: string, cb?: (frame: FrameImageData) => void) => {
-        if (cb) callbackSinks.set(streamId, cb);
-        else callbackSinks.delete(streamId);
-
-        updateSink(streamId);
-    };
-
-    raw.addDirectVideoOutputSink = (streamId: string) => {
-        directSinks.add(streamId);
-        updateSink(streamId);
-    };
-
-    raw.removeDirectVideoOutputSink = (streamId: string) => {
-        directSinks.delete(streamId);
-        updateSink(streamId);
-
-        const consumer = directConsumers.get(streamId);
-        directConsumers.delete(streamId);
-        consumer?.(null);
-    };
-
-    return {
-        setDirectFrameConsumer(streamId: string, consumer: DirectFrameConsumer) {
-            const old = directConsumers.get(streamId);
-            directConsumers.set(streamId, consumer);
-            if (old && old !== consumer) old(null);
         }
     };
 }
@@ -196,7 +97,12 @@ export function loadDiscordVoice() {
         // sandboxed (native voice disabled), where only a few electron modules are available
         const { join } = require("path") as typeof import("path");
         const raw = require(join(info.modulePath, info.nodeFile));
-        const sinks = hookVideoSinks(raw);
+        if (info.engine === "vesktop" && typeof raw.setLocalPreviewVisible === "function") {
+            const visibilityEvent = IpcEvents.NATIVE_VOICE_PREVIEW_VISIBILITY;
+            ipcRenderer.on(visibilityEvent, (_, visible: boolean) => raw.setLocalPreviewVisible(visible));
+            raw.setLocalPreviewVisible(sendSync<boolean>(visibilityEvent));
+        }
+        const sinks = hookVideoSinks(raw, info.engine === "vesktop");
         hookLoopback(raw);
         const engine = require(join(info.modulePath, "index.js"));
 

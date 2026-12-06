@@ -6,6 +6,8 @@
 
 import type { Rectangle } from "electron";
 
+import type { KeyBind } from "./utils/keybind";
+
 export interface Settings {
     discordBranch: "stable" | "canary" | "ptb";
     transparencyOption: "none" | "mica" | "tabbed" | "acrylic";
@@ -25,6 +27,7 @@ export interface Settings {
     disableSmoothScroll: boolean;
     hardwareAcceleration: boolean;
     hardwareVideoAcceleration: boolean;
+    hardwareVideoEncoding: boolean;
     arRPC: boolean;
     appBadge: boolean;
     enableTaskbarFlashing: boolean;
@@ -55,6 +58,7 @@ export interface Settings {
      * vesktop_media: H.264 / H.265 encoder. "auto" (hardware first), "hardware" (any GPU encoder), "software"
      * (x264 / x265), or a GPU encoder first: "nvenc" (NVIDIA), "amf" (AMD, Windows), "vaapi" (AMD / Intel, Linux)
      */
+    nativeVoiceCapturePipeline?: "auto" | "hybrid" | "gpu-resident";
     nativeVoiceVideoEncoder?: "auto" | "hardware" | "software" | "nvenc" | "amf" | "vaapi";
     /**
      * vesktop_media: tuning of the H.264 / H.265 encoder. preset: "auto" (ours), "speed", "balanced", "quality";
@@ -83,6 +87,10 @@ export interface Settings {
         onlySpeakers?: boolean;
         onlyDefaultSpeakers?: boolean;
     };
+
+    keyBinds?: KeyBind[];
+    /** Wayland only. Whether to register our actions with the GlobalShortcuts portal */
+    globalShortcutsPortal?: boolean;
 }
 
 export interface State {

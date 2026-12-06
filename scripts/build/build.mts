@@ -5,12 +5,14 @@
  */
 
 import { spawnSync } from "child_process";
-import { BuildContext, BuildOptions, context } from "esbuild";
 import { existsSync } from "fs";
 import { copyFile, mkdir, readdir, readFile, rename, rm } from "fs/promises";
 
-import vencordDep from "./vencordDep.mjs";
+import { BuildContext, BuildOptions, context, Plugin } from "esbuild";
+
+import { fileImportPlugin } from "./fileImportPlugin.mts";
 import { includeDirPlugin } from "./includeDirPlugin.mts";
+import vencordDep from "./vencordDep.mjs";
 
 const isDev = process.argv.includes("--dev");
 
@@ -52,6 +54,23 @@ async function copyNative(from: string, to: string) {
     if (process.platform === "win32") await rm(`${to}.old`, { force: true }).catch(() => {});
 }
 
+// uiohook-napi finds its binary with node-gyp-build, so point that at the copy in static/dist (see copyUiohook)
+const uiohookBinaryPlugin: Plugin = {
+    name: "uiohook-binary",
+    setup(build) {
+        build.onResolve({ filter: /^node-gyp-build$/ }, args => {
+            if (args.importer.includes("uiohook-napi")) return { path: "uiohook-binary", namespace: "uiohook-binary" };
+        });
+        build.onLoad({ filter: /.*/, namespace: "uiohook-binary" }, () => ({
+            contents: `
+                const { join } = require("path");
+                module.exports = () => require(join(__dirname, "../../static/dist/uiohook-napi-" + process.arch + ".node"));
+            `,
+            loader: "js"
+        }));
+    }
+};
+
 const contexts = [] as BuildContext[];
 async function createContext(options: BuildOptions) {
     contexts.push(await context(options));
@@ -70,6 +89,32 @@ async function copyVenmic() {
             "./static/dist/venmic-arm64.node"
         )
     ]).catch(() => console.warn("Failed to copy venmic. Building without venmic support"));
+}
+
+async function copyUiohook() {
+    const prebuilds = "./node_modules/uiohook-napi/prebuilds";
+
+    return Promise.all(
+        ["x64", "arm64"].map(arch =>
+            copyNative(
+                `${prebuilds}/${process.platform}-${arch}/uiohook-napi.node`,
+                `./static/dist/uiohook-napi-${arch}.node`
+            )
+        )
+    ).catch(() => console.warn("Failed to copy uiohook. Building without global keybind support"));
+}
+
+async function copyGameDetection() {
+    const prebuilds = "./node_modules/@vencord/game-detection/prebuilds";
+
+    return Promise.all(
+        ["x64", "arm64"].map(arch =>
+            copyNative(
+                `${prebuilds}/${process.platform}-${arch}/rpc_native.node`,
+                `./static/dist/game-detection-${arch}.node`
+            )
+        )
+    ).catch(() => console.warn("Failed to copy game detection. Building without game detection support"));
 }
 
 async function copyLibVesktop() {
@@ -97,12 +142,17 @@ async function copyLibVesktop() {
 // dependencies on the first build); without them Vesktop is built without it. VESKTOP_SKIP_MEDIA=1 skips it
 async function buildVesktopMedia() {
     const win = process.platform === "win32";
+    const required = process.env.VESKTOP_REQUIRE_MEDIA === "1";
+    if (required && ((process.platform !== "linux" && !win) || process.env.VESKTOP_SKIP_MEDIA === "1")) {
+        throw new Error("VESKTOP_REQUIRE_MEDIA=1 needs a Linux or Windows build with VESKTOP_SKIP_MEDIA unset");
+    }
     if ((process.platform !== "linux" && !win) || process.env.VESKTOP_SKIP_MEDIA === "1") return;
 
     const dir = "./packages/vesktop_media";
     const script = win ? `${dir}/scripts/build.ps1` : `${dir}/scripts/build.sh`;
     // a git submodule: empty until `git submodule update --init`
     if (!existsSync(script)) {
+        if (required) throw new Error("Vesktop Media is required. Run git submodule update --init --recursive");
         console.warn("packages/vesktop_media is not checked out (git submodule update --init). Building without it");
         return;
     }
@@ -117,6 +167,7 @@ async function buildVesktopMedia() {
               env: { ...process.env, BUILD_TYPE: isDev ? "RelWithDebInfo" : "Release" }
           });
     if (result.status !== 0) {
+        if (required) throw new Error("The Vesktop Media build failed", { cause: result.error });
         console.warn("Failed to build vesktop_media (see above). Building without Vesktop's own voice engine");
         return;
     }
@@ -136,17 +187,20 @@ await Promise.all([
     copyVenmic(),
     copyLibVesktop(),
     buildVesktopMedia(),
+    copyGameDetection(),
+    copyUiohook(),
     createContext({
         ...NodeCommonOpts,
         entryPoints: ["src/main/index.ts"],
+        plugins: [uiohookBinaryPlugin],
         outfile: "dist/js/main.js",
         footer: { js: "//# sourceURL=VesktopMain" }
     }),
     createContext({
         ...NodeCommonOpts,
-        entryPoints: ["src/main/arrpc/worker.ts"],
-        outfile: "dist/js/arRpcWorker.js",
-        footer: { js: "//# sourceURL=VesktopArRpcWorker" }
+        entryPoints: ["src/main/keybinds/hookProcess.ts"],
+        plugins: [uiohookBinaryPlugin],
+        outfile: "dist/js/hookProcess.js"
     }),
     createContext({
         ...NodeCommonOpts,
@@ -176,7 +230,7 @@ await Promise.all([
         jsxFactory: "VencordCreateElement",
         jsxFragment: "VencordFragment",
         external: ["@vencord/types/*"],
-        plugins: [vencordDep, includeDirPlugin("patches", "src/renderer/patches")],
+        plugins: [vencordDep, fileImportPlugin, includeDirPlugin("patches", "src/renderer/patches")],
         footer: { js: "//# sourceURL=VesktopRenderer" }
     })
 ]);

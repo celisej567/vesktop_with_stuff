@@ -16,7 +16,6 @@ import {
     Card,
     ErrorBoundary,
     Heading,
-    HeadingTertiary,
     Margins,
     Paragraph,
     RestartIcon,
@@ -261,13 +260,7 @@ function StreamSettingsModal({
         if (windowApp && !touched) setAudioSource(windowApp.pid);
     }, [windowApp]);
 
-    const StreamHeading = HeadingTertiary ?? "h4";
     const StreamCard = Card ?? "div";
-    if (!HeadingTertiary || !Card) {
-        const missing = [!HeadingTertiary && "HeadingTertiary", !Card && "Card"].filter(Boolean);
-        console.warn("[Vesktop] Stream settings missing components:", missing.join(", "));
-    }
-
     return (
         <Modal
             {...modalProps}
@@ -278,14 +271,14 @@ function StreamSettingsModal({
                 { text: running ? "Apply" : "Go Live", onClick: () => submit(audioSource) }
             ]}
         >
-            <StreamHeading className={Margins.bottom8}>What you're streaming</StreamHeading>
+            <Heading tag="h4" className={Margins.bottom8}>What you're streaming</Heading>
             <StreamCard className={cl("card", "preview")}>
                 <ErrorBoundary fallback={() => <span>Preview unavailable. You can still start the stream.</span>}>
                     <StreamPreview guildId={guildId} />
                 </ErrorBoundary>
             </StreamCard>
 
-            <StreamHeading className={Margins.bottom8}>Stream Settings</StreamHeading>
+            <Heading tag="h4" className={Margins.bottom8}>Stream Settings</Heading>
             <StreamCard className={cl("card")}>
                 <div className={cl("quality")}>
                     <section className={cl("quality-section")}>
@@ -391,12 +384,12 @@ function DeviceStreamSettingsModal({
             ]}
         >
             <SimpleErrorBoundary>
-                <HeadingTertiary className={Margins.bottom8}>What you're streaming</HeadingTertiary>
+                <Heading tag="h4" className={Margins.bottom8}>What you're streaming</Heading>
                 <Card className={cl("card", "preview")}>
                     <StreamPreview guildId={guildId} />
                 </Card>
 
-                <HeadingTertiary className={Margins.bottom8}>Camera</HeadingTertiary>
+                <Heading tag="h4" className={Margins.bottom8}>Camera</Heading>
                 <Card className={cl("card")}>
                     {caps ? (
                         <CameraOptionsEditor
@@ -414,7 +407,7 @@ function DeviceStreamSettingsModal({
                     <BitrateSettings />
                 </Card>
 
-                <HeadingTertiary className={Margins.bottom8}>Audio</HeadingTertiary>
+                <Heading tag="h4" className={Margins.bottom8}>Audio</Heading>
                 <Card className={cl("card")}>
                     <section>
                         <Heading tag="h5">Stream Audio From</Heading>

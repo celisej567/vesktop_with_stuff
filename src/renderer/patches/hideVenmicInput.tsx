@@ -4,21 +4,24 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { useWebRtcEngine } from "../voiceEngine";
 import { addPatch } from "./shared";
 
-addPatch({
-    patches: [
-        {
-            find: 'setSinkId"in',
-            replacement: {
-                match: /navigator\.mediaDevices\.enumerateDevices\(\)/,
-                replace: "$self.getFilteredDevices()"
+if (useWebRtcEngine) {
+    addPatch({
+        patches: [
+            {
+                find: 'setSinkId"in',
+                replacement: {
+                    match: /navigator\.mediaDevices\.enumerateDevices\(\)/,
+                    replace: "$self.getFilteredDevices()"
+                }
             }
-        }
-    ],
+        ],
 
-    async getFilteredDevices() {
-        const original = await navigator.mediaDevices.enumerateDevices();
-        return original.filter(x => x.label !== "vencord-screen-share");
-    }
-});
+        async getFilteredDevices() {
+            const original = await navigator.mediaDevices.enumerateDevices();
+            return original.filter(x => x.label !== "vencord-screen-share");
+        }
+    });
+}
