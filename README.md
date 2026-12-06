@@ -39,8 +39,6 @@ With Vesktop Media:
 
 x86-64 only: Linux, Windows 10 (2004 or newer) and 11. Without Vesktop Media (no submodule or no build tools) it builds and works as regular Vesktop.
 
-See the [Vesktop Media screen sharing guide](packages/vesktop_media/README.md#linux-screen-share-capture-modes) for Linux capture modes and their requirements.
-
 ## Building
 
 Use Node.js 22.12 or newer and the pnpm version declared in `package.json`.
@@ -56,13 +54,12 @@ pnpm package --linux pacman --x64         # a package (the engine is x86-64 only
 ```
 
 Windows: the same commands; Vesktop Media then needs Visual Studio 2022 (or its Build Tools) with the C++ workload,
-LLVM 22, CMake, Ninja and Rust ([details](packages/vesktop_media/docs/11-windows.md)).
+LLVM 22, CMake, Ninja and Rust.
 In PowerShell set `$env:VESKTOP_REQUIRE_MEDIA = '1'` before `pnpm build`. The build copies the native engine to
 `dist/vesktop_media` on both platforms.
 
 For an existing checkout, run `git submodule update --init --recursive` before building. The first Linux build
-downloads and compiles dependencies. For the Linux toolchain and system packages see [packages/vesktop_media/README.md](packages/vesktop_media/README.md),
-[docs](packages/vesktop_media/docs/README.md). `VESKTOP_SKIP_MEDIA=1` builds without it.
+downloads and compiles dependencies. `VESKTOP_SKIP_MEDIA=1` builds without it.
 
 On Linux, the Chromium presentation smoke test uses Xvfb and the Electron binary from the install above:
 
