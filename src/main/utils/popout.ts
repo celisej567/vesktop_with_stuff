@@ -38,7 +38,7 @@ const DEFAULT_POPOUT_OPTIONS: BrowserWindowConstructorOptions = {
     minWidth: MIN_POPOUT_WIDTH,
     minHeight: MIN_POPOUT_HEIGHT,
     frame: Settings.store.nativeTitleBar,
-    titleBarStyle: process.platform === "darwin" ? "hidden" : undefined,
+    titleBarStyle: process.platform === "darwin" && !Settings.store.nativeTitleBar ? "hidden" : undefined,
     trafficLightPosition:
         process.platform === "darwin"
             ? {
@@ -93,9 +93,7 @@ export function createOrFocusPopup(key: string, features: string) {
         action: "allow",
         overrideBrowserWindowOptions: {
             ...DEFAULT_POPOUT_OPTIONS,
-            ...parseWindowFeatures(features),
-            // Discord popouts can request a frameless window without providing a draggable header.
-            ...(process.platform === "linux" && { frame: true, titleBarStyle: "default" as const, movable: true })
+            ...parseWindowFeatures(features)
         }
     };
 }

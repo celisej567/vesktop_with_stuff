@@ -7,60 +7,64 @@
 import { Logger } from "@vencord/types/utils";
 import { MediaEngineStore } from "@vencord/types/webpack/common";
 
-const logger = new Logger("VesktopStreamFixes");
+import { useWebRtcEngine } from "../voiceEngine";
 
-function fixAudioTrackConstraints(constraint: MediaTrackConstraints) {
-    const target = constraint.advanced?.find(opt => Object.hasOwn(opt, "autoGainControl")) ?? constraint;
+if (useWebRtcEngine) {
+    const logger = new Logger("VesktopStreamFixes");
 
-    target.autoGainControl = MediaEngineStore.getAutomaticGainControl();
-}
+    function fixAudioTrackConstraints(constraint: MediaTrackConstraints) {
+        const target = constraint.advanced?.find(opt => Object.hasOwn(opt, "autoGainControl")) ?? constraint;
 
-function fixVideoTrackConstraints(constraint: MediaTrackConstraints) {
-    if (typeof constraint.deviceId === "string" && constraint.deviceId !== "default") {
-        constraint.deviceId = { exact: constraint.deviceId };
+        target.autoGainControl = MediaEngineStore.getAutomaticGainControl();
     }
-}
 
-function fixStreamConstraints(constraints: MediaStreamConstraints | undefined) {
-    if (!constraints) return;
-
-    if (constraints.audio) {
-        if (typeof constraints.audio !== "object") {
-            constraints.audio = {};
+    function fixVideoTrackConstraints(constraint: MediaTrackConstraints) {
+        if (typeof constraint.deviceId === "string" && constraint.deviceId !== "default") {
+            constraint.deviceId = { exact: constraint.deviceId };
         }
-        fixAudioTrackConstraints(constraints.audio);
     }
 
-    if (constraints.video) {
-        if (typeof constraints.video !== "object") {
-            constraints.video = {};
-        }
-        fixVideoTrackConstraints(constraints.video);
-    }
-}
+    function fixStreamConstraints(constraints: MediaStreamConstraints | undefined) {
+        if (!constraints) return;
 
-const originalGetUserMedia = navigator.mediaDevices.getUserMedia;
-navigator.mediaDevices.getUserMedia = function (constraints) {
-    try {
-        fixStreamConstraints(constraints);
-    } catch (e) {
-        logger.error("Failed to fix getUserMedia constraints", e);
-    }
-    return originalGetUserMedia.call(this, constraints);
-};
-
-const originalApplyConstraints = MediaStreamTrack.prototype.applyConstraints;
-MediaStreamTrack.prototype.applyConstraints = function (constraints) {
-    if (constraints) {
-        try {
-            if (this.kind === "audio") {
-                fixAudioTrackConstraints(constraints);
-            } else if (this.kind === "video") {
-                fixVideoTrackConstraints(constraints);
+        if (constraints.audio) {
+            if (typeof constraints.audio !== "object") {
+                constraints.audio = {};
             }
-        } catch (e) {
-            logger.error("Failed to fix constraints", e);
+            fixAudioTrackConstraints(constraints.audio);
+        }
+
+        if (constraints.video) {
+            if (typeof constraints.video !== "object") {
+                constraints.video = {};
+            }
+            fixVideoTrackConstraints(constraints.video);
         }
     }
-    return originalApplyConstraints.call(this, constraints);
-};
+
+    const originalGetUserMedia = navigator.mediaDevices.getUserMedia;
+    navigator.mediaDevices.getUserMedia = function (constraints) {
+        try {
+            fixStreamConstraints(constraints);
+        } catch (e) {
+            logger.error("Failed to fix getUserMedia constraints", e);
+        }
+        return originalGetUserMedia.call(this, constraints);
+    };
+
+    const originalApplyConstraints = MediaStreamTrack.prototype.applyConstraints;
+    MediaStreamTrack.prototype.applyConstraints = function (constraints) {
+        if (constraints) {
+            try {
+                if (this.kind === "audio") {
+                    fixAudioTrackConstraints(constraints);
+                } else if (this.kind === "video") {
+                    fixVideoTrackConstraints(constraints);
+                }
+            } catch (e) {
+                logger.error("Failed to fix constraints", e);
+            }
+        }
+        return originalApplyConstraints.call(this, constraints);
+    };
+}

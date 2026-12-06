@@ -4,17 +4,20 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { Heading, Margins, Paragraph } from "@vencord/types/components";
+import { Margins, Paragraph, Heading } from "@vencord/types/components";
 import { Select } from "@vencord/types/webpack/common";
 
 import { SimpleErrorBoundary } from "../SimpleErrorBoundary";
 import { SettingsComponent } from "./Settings";
 
 export const WebRTCIPHandlingPolicyPicker: SettingsComponent = ({ settings }) => {
+    if ((settings.voiceEngine ?? "webrtc") !== "webrtc") return null;
     return (
         <SimpleErrorBoundary>
             <div>
-                <Heading tag="h5">WebRTC IP Handling Policy</Heading>
+                <Heading tag="h5" className={Margins.bottom8}>
+                    WebRTC IP Handling Policy
+                </Heading>
                 <Paragraph className={Margins.bottom8}>
                     Changing this may help with voice connection issues on some networks, most notably VPNs like
                     Tailscale.

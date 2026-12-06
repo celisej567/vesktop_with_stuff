@@ -8,6 +8,7 @@ import type { Node } from "@vencord/venmic";
 import { ipcRenderer } from "electron/renderer";
 import type { IpcMessage, IpcResponse } from "main/ipcCommands";
 import type { Settings } from "shared/settings";
+import type { KeybindStatus } from "shared/utils/keybind";
 
 import { IpcEvents } from "../shared/IpcEvents";
 import { invoke, sendSync } from "./typedIpc";
@@ -28,6 +29,7 @@ ipcRenderer.on(IpcEvents.DEVTOOLS_CLOSED, () => onDevtoolsClose());
 
 export const VesktopNative = {
     app: {
+        platform: process.platform,
         relaunch: () => invoke<void>(IpcEvents.RELAUNCH),
         getVersion: () => sendSync<void>(IpcEvents.GET_VERSION),
         setBadgeCount: (count: number) => invoke<void>(IpcEvents.SET_BADGE_COUNT, count),
@@ -106,6 +108,13 @@ export const VesktopNative = {
         unmute: () => invoke<void>(IpcEvents.VIRT_MIC_UNMUTE),
         stop: () => invoke<void>(IpcEvents.VIRT_MIC_STOP)
     },
+    keybinds: {
+        getStatus: () => invoke<KeybindStatus>(IpcEvents.KEYBINDS_GET_STATUS),
+        getSocketPath: () => sendSync<string>(IpcEvents.KEYBINDS_GET_SOCKET_PATH),
+        retry: () => invoke<void>(IpcEvents.KEYBINDS_RETRY),
+        requestPermission: () => invoke<void>(IpcEvents.KEYBINDS_REQUEST_PERMISSION),
+        configurePortal: () => invoke<void>(IpcEvents.KEYBINDS_CONFIGURE_PORTAL)
+    },
     clipboard: {
         copyImage: (imageBuffer: Uint8Array, imageSrc: string) =>
             invoke<void>(IpcEvents.CLIPBOARD_COPY_IMAGE, imageBuffer, imageSrc)
@@ -116,6 +125,11 @@ export const VesktopNative = {
     debug: {
         launchGpu: () => invoke<void>(IpcEvents.DEBUG_LAUNCH_GPU),
         launchWebrtcInternals: () => invoke<void>(IpcEvents.DEBUG_LAUNCH_WEBRTC_INTERNALS)
+    },
+    rpc: {
+        ready: () => invoke<void>(IpcEvents.RPC_READY),
+        send: (id: string, json: string) => invoke<void>(IpcEvents.RPC_SEND, id, json),
+        close: (id: string, code: number, message?: string) => invoke<void>(IpcEvents.RPC_CLOSE, id, code, message)
     },
     commands: {
         onCommand(cb: (message: IpcMessage) => void) {

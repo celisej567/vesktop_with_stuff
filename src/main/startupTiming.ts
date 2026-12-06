@@ -63,6 +63,7 @@ handle(IpcEvents.STARTUP_TIMING_LOG, (_, at: number, message: string) => {
 export function traceStartupWindow(win: BrowserWindow) {
     startupMark("main", "main window created");
     const wc = win.webContents;
+    wc.on("preload-error", (_, path, error) => startupMark("main", `Preload failed (${path}): ${error.message}`));
     let navigations = 0;
 
     win.once("ready-to-show", () => startupMark("main", "window ready to show"));

@@ -4,40 +4,53 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { appendFileSync } from "fs";
+import { join } from "path";
+
 import {
     app,
     BrowserWindow,
     BrowserWindowConstructorOptions,
+    dialog,
     Menu,
     MenuItemConstructorOptions,
+    MessageBoxOptions,
     nativeTheme,
     Rectangle,
     screen,
     session
 } from "electron";
-import { appendFileSync } from "fs";
-import { join } from "path";
 import { IpcCommands, IpcEvents } from "shared/IpcEvents";
+import { debounce } from "shared/utils/debounce";
 import { isTruthy } from "shared/utils/guards";
 import { once } from "shared/utils/once";
 import type { SettingsStore } from "shared/utils/SettingsStore";
 
 import { createAboutWindow } from "./about";
-import { initArRPC } from "./arrpc";
 import { CommandLine } from "./cli";
-import { BrowserUserAgent, DATA_DIR, DEFAULT_HEIGHT, DEFAULT_WIDTH, MIN_HEIGHT, MIN_WIDTH } from "./constants";
+import { DATA_DIR, DEFAULT_HEIGHT, DEFAULT_WIDTH, MIN_HEIGHT, MIN_WIDTH } from "./constants";
 import { getVoiceEngine, isNativeVoiceEnabled } from "./discordVoice";
 import { AppEvents } from "./events";
 import { sendRendererCommand } from "./ipcCommands";
 import { darwinURL } from "./main";
 import { Settings, State, VencordSettings } from "./settings";
-import { createSplashWindow, updateSplashMessage } from "./splash";
+import { createSplashWindow, getSplashWindow, updateSplashMessage } from "./splash";
 import { startupMark, traceStartupWindow } from "./startupTiming";
 import { destroyTray, initTray } from "./tray";
 import { clearData } from "./utils/clearData";
-import { makeLinksOpenExternally } from "./utils/makeLinksOpenExternally";
+import { isDiscordUrl } from "./utils/isDiscordUrl";
+import { handleExternalUrl, makeLinksOpenExternally } from "./utils/makeLinksOpenExternally";
+import { relaunch } from "./utils/relaunch";
+import { showWindow } from "./utils/showWindow";
+import {
+    applyCdpSpoof,
+    applySpoofHeaders,
+    bindWindowStateTracking,
+    fetchLatestDiscordVersion,
+    initWindowSpoof
+} from "./utils/spoof";
 import { applyDeckKeyboardFix, askToApplySteamLayout, isDeckGameMode } from "./utils/steamOS";
-import { downloadVencordFiles, ensureVencordFiles } from "./utils/vencordLoader";
+import { downloadVencordFiles, isValidVencordInstall } from "./utils/vencordLoader";
 import { VENCORD_FILES_DIR } from "./vencordFilesDir";
 
 let isQuitting = false;
@@ -87,8 +100,7 @@ function initMenuBar(win: BrowserWindow) {
             label: "Force Update Vencord",
             async click() {
                 await downloadVencordFiles();
-                app.relaunch();
-                app.quit();
+                relaunch();
             },
             toolTip: "Vesktop will automatically restart after this operation"
         },
@@ -102,10 +114,7 @@ function initMenuBar(win: BrowserWindow) {
         {
             label: "Relaunch",
             accelerator: "CmdOrCtrl+Shift+R",
-            click() {
-                app.relaunch();
-                app.quit();
-            }
+            click: relaunch
         },
         ...(!isDarwin
             ? []
@@ -209,11 +218,12 @@ function initWindowBoundsListeners(win: BrowserWindow) {
     win.on("unmaximize", saveState);
     win.on("restore", saveState);
 
-    const saveBounds = () => {
-        if (win.isMaximized()) return;
+    // move and resize fire continuously while dragging
+    const saveBounds = debounce(() => {
+        if (win.isDestroyed() || win.isMaximized()) return;
 
         State.store.windowBounds = win.getBounds();
-    };
+    });
 
     win.on("resize", saveBounds);
     win.on("move", saveBounds);
@@ -298,6 +308,18 @@ function initStaticTitle(win: BrowserWindow) {
             win.off("page-title-updated", listener);
         }
     });
+}
+
+function initNavigationGuard(win: BrowserWindow) {
+    const onNavigate = (e: Electron.Event<{ url: string; isMainFrame: boolean }>) => {
+        if (!e.isMainFrame || isDiscordUrl(e.url)) return;
+
+        e.preventDefault();
+        handleExternalUrl(e.url);
+    };
+
+    win.webContents.on("will-navigate", onNavigate);
+    win.webContents.on("will-redirect", onNavigate);
 }
 
 function getWindowBoundsOptions(): BrowserWindowConstructorOptions {
@@ -391,9 +413,10 @@ function buildBrowserWindowOptions(): BrowserWindowConstructorOptions {
     }
 
     if (process.platform === "darwin") {
-        options.titleBarStyle = "hidden";
-        options.trafficLightPosition = { x: 10, y: 10 };
-
+        if (!nativeTitleBar) {
+            options.titleBarStyle = "hidden";
+            options.trafficLightPosition = { x: 10, y: 10 };
+        }
         if (macosVibrancyStyle) {
             options.vibrancy = macosVibrancyStyle;
             options.backgroundColor = "#00000000";
@@ -403,7 +426,7 @@ function buildBrowserWindowOptions(): BrowserWindowConstructorOptions {
     return options;
 }
 
-function createMainWindow() {
+async function createMainWindow() {
     // Clear up previous settings listeners
     removeSettingsListeners();
     removeVencordSettingsListeners();
@@ -423,7 +446,6 @@ function createMainWindow() {
     }
 
     win.setMenuBarVisibility(false);
-    if (process.platform === "darwin" && Settings.store.nativeTitleBar) win.setWindowButtonVisibility(false);
 
     win.on("close", e => {
         const useTray = !isDeckGameMode && Settings.store.minimizeToTray && Settings.store.tray;
@@ -447,13 +469,35 @@ function createMainWindow() {
 
     initMenuBar(win);
     makeLinksOpenExternally(win);
+    initNavigationGuard(win);
     initSettingsListeners(win);
     initSpellCheck(win);
     initDevtoolsListeners(win);
     initStaticTitle(win);
 
-    win.webContents.session.setUserAgent(BrowserUserAgent);
-    win.webContents.setUserAgent(BrowserUserAgent);
+    await fetchLatestDiscordVersion(Settings.store.discordBranch);
+    bindWindowStateTracking(win);
+    initWindowSpoof(win);
+
+    win.webContents.session.webRequest.onBeforeSendHeaders(
+        {
+            urls: [
+                "https://discord.com/*",
+                "https://*.discord.com/*",
+                "https://*.discordapp.com/*",
+                "https://*.discord.gg/*",
+                "wss://*.discord.gg/*"
+            ]
+        },
+        (details, callback) => {
+            applySpoofHeaders(details);
+            callback({ requestHeaders: details.requestHeaders });
+        }
+    );
+
+    win.webContents.once("did-start-navigation", () => {
+        void applyCdpSpoof(win);
+    });
 
     // if the open-url event is fired (in index.ts) while starting up, darwinURL will be set. If not fall back to checking the process args (which Windows and Linux use for URI calling.)
     // win.webContents.session.clearCache().then(() => {
@@ -465,12 +509,20 @@ function createMainWindow() {
 
 const runVencordMain = once(() => require(join(VENCORD_FILES_DIR, "vencordDesktopMain.js")));
 
+// discord://-/channels/@me -> /channels/@me
+function getDeepLinkPath(uri: string | undefined) {
+    if (!uri || !URL.canParse(uri)) return;
+
+    return new URL(uri).pathname;
+}
+
 export function loadUrl(uri: string | undefined) {
     const branch = Settings.store.discordBranch;
     const subdomain = branch === "canary" || branch === "ptb" ? `${branch}.` : "";
+    const path = getDeepLinkPath(uri)?.slice(1) || "channels/@me";
 
     // we do not rely on 'did-finish-load' because it fires even if loadURL fails which triggers early detruction of the splash
-    const url = `https://${subdomain}discord.com/${uri ? new URL(uri).pathname.slice(1) || "app" : "app"}`;
+    const url = `https://${subdomain}discord.com/${path}`;
     startupMark("main", `loadURL ${url}`);
     mainWin
         .loadURL(url)
@@ -481,11 +533,61 @@ export function loadUrl(uri: string | undefined) {
         .catch(error => retryUrl(error.url, error.code));
 }
 
+// Navigates within Discord instead of reloading, used for links opened while we're already running
+export function openDeepLink(uri: string) {
+    const path = getDeepLinkPath(uri);
+    if (!path) return;
+
+    sendRendererCommand(IpcCommands.NAVIGATE, path).catch(err => console.error("Failed to open deep link", uri, err));
+}
+
 const retryDelay = 1000;
 function retryUrl(url: string, description: string) {
     console.log(`retrying in ${retryDelay}ms`);
     updateSplashMessage(`Failed to load Discord: ${description}`);
     setTimeout(() => loadUrl(url), retryDelay);
+}
+
+const enum StartupErrorChoice {
+    Repair,
+    Quit,
+    Dismiss
+}
+
+export async function showStartupError(error: unknown) {
+    console.error("Failed to start Vesktop:", error);
+    startupMark("main", `Vesktop initialization failed: ${String(error).slice(0, 2000)}`);
+
+    const splash = getSplashWindow();
+    const hasMainWindow = mainWin && !mainWin.isDestroyed();
+    let parent = splash;
+    if (hasMainWindow) {
+        splash?.hide();
+        parent = mainWin;
+    }
+
+    const options: MessageBoxOptions = {
+        type: "error",
+        message: "Vesktop failed to start",
+        detail: `${error}\n\nRepair will re-download Vencord and restart Vesktop.`,
+        buttons: hasMainWindow ? ["Repair", "Quit", "Dismiss"] : ["Repair", "Quit"],
+        defaultId: StartupErrorChoice.Repair,
+        cancelId: hasMainWindow ? StartupErrorChoice.Dismiss : StartupErrorChoice.Quit
+    };
+
+    if (parent) {
+        showWindow(parent);
+    }
+    const { response } = await (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options));
+
+    if (response === StartupErrorChoice.Quit) {
+        return app.exit(1);
+    }
+
+    if (response === StartupErrorChoice.Repair) {
+        updateSplashMessage("Repairing Vencord...");
+        downloadVencordFiles().then(relaunch, showStartupError);
+    }
 }
 
 export async function createWindows() {
@@ -500,11 +602,19 @@ export async function createWindows() {
     }
 
     startupMark("main", "creating windows");
-    await ensureVencordFiles();
-    runVencordMain();
-    startupMark("main", "Vencord files ready, Vencord main loaded");
+    try {
+        if (!(await isValidVencordInstall(VENCORD_FILES_DIR))) {
+            updateSplashMessage("Downloading Vencord...");
+            await downloadVencordFiles();
+        }
 
-    mainWin = createMainWindow();
+        runVencordMain();
+        startupMark("main", "Vencord files ready, Vencord main loaded");
+
+        mainWin = await createMainWindow();
+    } catch (err) {
+        return showStartupError(err);
+    }
 
     AppEvents.on("appLoaded", () => {
         splash?.destroy();
@@ -532,9 +642,9 @@ export async function createWindows() {
         updateSplashMessage(""); // clear the splash message
 
         // check url to ensure app doesn't loop
-        if (responseCode >= 300 && new URL(url).pathname !== `/app`) {
+        if (responseCode >= 300 && new URL(url).pathname !== `/channels/@me`) {
             loadUrl(undefined);
-            console.warn(`'did-navigate': Caught bad page response: ${responseCode}, redirecting to main app`);
+            console.warn(`'did-navigate': Caught bad page response: ${responseCode}, redirecting to /channels/@me`);
         }
     });
 
@@ -555,5 +665,4 @@ export async function createWindows() {
             );
         } catch {}
     });
-    initArRPC();
 }
