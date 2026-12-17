@@ -25,7 +25,7 @@ const isWindows = process.platform === "win32";
 // X-Super-Properties and CDP. Dont forget to change it here in case
 const state: SpoofState = {
     platform: isWindows ? "win" : "linux",
-    clientVersion: isWindows ? "1.0.9271" : "0.0.78", // fallback
+    clientVersion: isWindows ? "1.0.9271" : "1.0.172", // fallback
     electronVersion: "44.11.5",
     chromeVersion: "152.0.7977.169",
     appState: "focused"
@@ -37,11 +37,30 @@ const SESSION_IDS = {
     client_heartbeat_session_id: crypto.randomUUID()
 };
 
+export interface SpoofPropertiesPayload {
+    properties: Record<string, unknown>;
+    deleteKeys: string[];
+}
+
 // asking for a newer number version
 export async function fetchLatestDiscordVersion(branch?: string): Promise<void> {
     const channel: ReleaseChannel = branch === "ptb" || branch === "canary" ? branch : "stable";
     try {
-        const url = `https://discord.com/api/updates/${channel}?platform=${state.platform}`;
+        if (state.platform === "win") {
+            // /api/updates/stable?platform=win returns legacy 0.0.311; modern Windows host version is in the distro manifest
+            const url = `https://updates.discord.com/distributions/app/manifests/latest?channel=${channel}&platform=win&arch=x64`;
+            const res = await net.fetch(url, { signal: AbortSignal.timeout(4000) });
+            if (!res.ok) return;
+
+            const data = (await res.json()) as { full?: { host_version?: number[] } };
+            const parts = data.full?.host_version;
+            if (Array.isArray(parts) && parts.length === 3 && parts.every(n => Number.isInteger(n) && n >= 0)) {
+                state.clientVersion = parts.join(".");
+            }
+            return;
+        }
+
+        const url = `https://discord.com/api/updates/${channel}?platform=linux`;
         const res = await net.fetch(url, { signal: AbortSignal.timeout(4000) });
         if (!res.ok) return;
 
@@ -78,52 +97,65 @@ function setHeader(headers: Record<string, string>, name: string, value: string)
     headers[name] = value;
 }
 
+export function getSpoofPropertiesPayload(): SpoofPropertiesPayload {
+    const properties: Record<string, unknown> = {
+        os: state.platform === "win" ? "Windows" : "Linux",
+        browser: "Discord Client",
+        client_version: state.clientVersion,
+        os_arch: "x64",
+        app_arch: "x64",
+        has_client_mods: false,
+        browser_user_agent: buildUserAgent(),
+        browser_version: state.electronVersion,
+        client_launch_id: SESSION_IDS.client_launch_id,
+        launch_signature: SESSION_IDS.launch_signature,
+        client_heartbeat_session_id: SESSION_IDS.client_heartbeat_session_id,
+        client_app_state: state.appState
+    };
+
+    const deleteKeys = ["referrer", "referring_domain", "referrer_current", "referring_domain_current"];
+
+    if (state.platform === "win") {
+        properties.os_version = "10.0.26300";
+        properties.os_version_is_release = true;
+        properties.os_sdk_version = "26300";
+        properties.os_build_revision = "9974";
+        properties.native_build_number = 99848;
+    } else {
+        properties.os_version = os.release();
+        deleteKeys.push("os_version_is_release", "os_sdk_version", "os_build_revision", "native_build_number");
+    }
+
+    return { properties, deleteKeys };
+}
+
 function patchSuperProperties(headers: Record<string, string>): void {
-    const key = Object.keys(headers).find(k => k.toLowerCase() === "x-super-properties");
-    if (!key) return;
+    const payload = getSpoofPropertiesPayload();
 
-    try {
-        const original = JSON.parse(Buffer.from(headers[key], "base64").toString("utf8"));
+    for (const key of Object.keys(headers)) {
+        const lower = key.toLowerCase();
+        if (lower !== "x-super-properties" && lower !== "x-track") continue;
 
-        const baseProps: Record<string, unknown> = {
-            ...original,
-            os: state.platform === "win" ? "Windows" : "Linux",
-            browser: "Discord Client",
-            client_version: state.clientVersion,
-            os_arch: "x64",
-            app_arch: "x64",
-            has_client_mods: false,
-            browser_user_agent: buildUserAgent(),
-            browser_version: state.electronVersion,
-            client_launch_id: original.client_launch_id ?? SESSION_IDS.client_launch_id,
-            launch_signature: original.launch_signature ?? SESSION_IDS.launch_signature,
-            client_heartbeat_session_id:
-                original.client_heartbeat_session_id ?? SESSION_IDS.client_heartbeat_session_id,
-            client_app_state: state.appState
-        };
+        try {
+            const original = JSON.parse(Buffer.from(headers[key], "base64").toString("utf8"));
 
-        if (state.platform === "win") {
-            baseProps.os_version = "10.0.26300";
-            baseProps.os_version_is_release = true;
-            baseProps.os_sdk_version = "26300";
-            baseProps.os_build_revision = "9974";
-            baseProps.native_build_number = 99848;
-        } else {
-            baseProps.os_version = os.release();
-            delete baseProps.os_version_is_release;
-            delete baseProps.os_sdk_version;
-            delete baseProps.os_build_revision;
-            delete baseProps.native_build_number;
+            const baseProps: Record<string, unknown> = {
+                ...original,
+                ...payload.properties,
+                client_launch_id: original.client_launch_id ?? payload.properties.client_launch_id,
+                launch_signature: original.launch_signature ?? payload.properties.launch_signature,
+                client_heartbeat_session_id:
+                    original.client_heartbeat_session_id ?? payload.properties.client_heartbeat_session_id
+            };
+
+            for (const delKey of payload.deleteKeys) {
+                delete baseProps[delKey];
+            }
+
+            headers[key] = Buffer.from(JSON.stringify(baseProps), "utf8").toString("base64");
+        } catch {
+            // somehow not valid. dont touch it.
         }
-
-        delete baseProps.referrer;
-        delete baseProps.referring_domain;
-        delete baseProps.referrer_current;
-        delete baseProps.referring_domain_current;
-
-        headers[key] = Buffer.from(JSON.stringify(baseProps), "utf8").toString("base64");
-    } catch {
-        // somehow not valid. dont touch it.
     }
 }
 

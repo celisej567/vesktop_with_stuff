@@ -10,6 +10,56 @@ import { IpcEvents } from "../shared/IpcEvents";
 import { loadDiscordVoice } from "./discordVoice";
 import { VesktopNative } from "./VesktopNative";
 
+// Patch Gateway OP 2 IDENTIFY properties in the page world before Discord opens the WebSocket,
+// keeping WS properties consistent with X-Super-Properties patched in main.
+function installGatewayIdentifySpoof(spoof: { properties: Record<string, unknown>; deleteKeys: string[] }) {
+    const origSend = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (data: Parameters<WebSocket["send"]>[0]) {
+        if (
+            typeof data === "string" &&
+            data.includes('"properties"') &&
+            this.url &&
+            /gateway.*\.discord\.gg/i.test(this.url)
+        ) {
+            try {
+                const parsed = JSON.parse(data);
+                if (
+                    parsed?.op === 2 &&
+                    parsed.d &&
+                    typeof parsed.d.properties === "object" &&
+                    parsed.d.properties !== null
+                ) {
+                    const orig = parsed.d.properties;
+                    const merged = Object.assign({}, orig, spoof.properties, {
+                        client_launch_id: orig.client_launch_id ?? spoof.properties.client_launch_id,
+                        launch_signature: orig.launch_signature ?? spoof.properties.launch_signature,
+                        client_heartbeat_session_id:
+                            orig.client_heartbeat_session_id ?? spoof.properties.client_heartbeat_session_id,
+                        client_app_state: document.hasFocus() ? "focused" : "unfocused"
+                    });
+                    for (const key of spoof.deleteKeys) {
+                        delete merged[key];
+                    }
+                    parsed.d.properties = merged;
+                    data = JSON.stringify(parsed);
+                }
+            } catch {
+                // ignore non-JSON payloads
+            }
+        }
+        return origSend.call(this, data);
+    };
+}
+
+try {
+    const spoofPayload = ipcRenderer.sendSync(IpcEvents.GET_SPOOF_PROPERTIES);
+    if (spoofPayload) {
+        void webFrame.executeJavaScript(`(${installGatewayIdentifySpoof.toString()})(${JSON.stringify(spoofPayload)})`);
+    }
+} catch (error) {
+    console.error("Failed to install Gateway IDENTIFY spoof:", error);
+}
+
 contextBridge.exposeInMainWorld("VesktopNative", VesktopNative);
 
 const discordVoice = loadDiscordVoice();

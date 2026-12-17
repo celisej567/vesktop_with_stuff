@@ -21,9 +21,10 @@ import { enableHardwareAcceleration } from "./main";
 import { mainWin, showStartupError } from "./mainWindow";
 import { Settings, State } from "./settings";
 import { handle, handleSync } from "./utils/ipcWrappers";
-import { showWindow } from "./utils/showWindow";
 import { PopoutWindows } from "./utils/popout";
 import { relaunch } from "./utils/relaunch";
+import { showWindow } from "./utils/showWindow";
+import { getSpoofPropertiesPayload } from "./utils/spoof";
 import { isValidVencordInstall } from "./utils/vencordLoader";
 import { suppressVesktopStartupUpdatePrompt } from "./utils/vencordRenderer";
 import { VENCORD_FILES_DIR } from "./vencordFilesDir";
@@ -59,6 +60,7 @@ if (IS_DEV) {
 handleSync(IpcEvents.GET_SETTINGS, () => Settings.plain);
 handleSync(IpcEvents.GET_VERSION, () => app.getVersion());
 handleSync(IpcEvents.GET_ENABLE_HARDWARE_ACCELERATION, () => enableHardwareAcceleration);
+handleSync(IpcEvents.GET_SPOOF_PROPERTIES, () => getSpoofPropertiesPayload());
 
 handleSync(
     IpcEvents.SUPPORTS_WINDOWS_TRANSPARENCY,
