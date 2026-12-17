@@ -28,7 +28,7 @@ import type { SettingsStore } from "shared/utils/SettingsStore";
 
 import { createAboutWindow } from "./about";
 import { CommandLine } from "./cli";
-import { BrowserUserAgent, DATA_DIR, DEFAULT_HEIGHT, DEFAULT_WIDTH, MIN_HEIGHT, MIN_WIDTH } from "./constants";
+import { DATA_DIR, DEFAULT_HEIGHT, DEFAULT_WIDTH, MIN_HEIGHT, MIN_WIDTH } from "./constants";
 import { getVoiceEngine, isNativeVoiceEnabled } from "./discordVoice";
 import { AppEvents } from "./events";
 import { sendRendererCommand } from "./ipcCommands";
@@ -42,6 +42,7 @@ import { isDiscordUrl } from "./utils/isDiscordUrl";
 import { handleExternalUrl, makeLinksOpenExternally } from "./utils/makeLinksOpenExternally";
 import { relaunch } from "./utils/relaunch";
 import { showWindow } from "./utils/showWindow";
+import { applySpoofHeaders, bindWindowStateTracking, fetchLatestDiscordVersion, initWindowSpoof } from "./utils/spoof";
 import { applyDeckKeyboardFix, askToApplySteamLayout, isDeckGameMode } from "./utils/steamOS";
 import { downloadVencordFiles, isValidVencordInstall } from "./utils/vencordLoader";
 import { VENCORD_FILES_DIR } from "./vencordFilesDir";
@@ -468,8 +469,25 @@ async function createMainWindow() {
     initDevtoolsListeners(win);
     initStaticTitle(win);
 
-    win.webContents.session.setUserAgent(BrowserUserAgent);
-    win.webContents.setUserAgent(BrowserUserAgent);
+    await fetchLatestDiscordVersion(Settings.store.discordBranch);
+    bindWindowStateTracking(win);
+    initWindowSpoof(win);
+
+    win.webContents.session.webRequest.onBeforeSendHeaders(
+        {
+            urls: [
+                "https://discord.com/*",
+                "https://*.discord.com/*",
+                "https://*.discordapp.com/*",
+                "https://*.discord.gg/*",
+                "wss://*.discord.gg/*"
+            ]
+        },
+        (details, callback) => {
+            applySpoofHeaders(details);
+            callback({ requestHeaders: details.requestHeaders });
+        }
+    );
 
     // if the open-url event is fired (in index.ts) while starting up, darwinURL will be set. If not fall back to checking the process args (which Windows and Linux use for URI calling.)
     // win.webContents.session.clearCache().then(() => {

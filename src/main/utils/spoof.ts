@@ -26,8 +26,8 @@ const isWindows = process.platform === "win32";
 const state: SpoofState = {
     platform: isWindows ? "win" : "linux",
     clientVersion: isWindows ? "1.0.9271" : "1.0.172", // fallback
-    electronVersion: "44.11.5",
-    chromeVersion: "152.0.7977.169",
+    electronVersion: process.versions.electron || "45.5.0",
+    chromeVersion: process.versions.chrome || "156.0.8078.109",
     appState: "focused"
 };
 
@@ -85,6 +85,11 @@ export function buildUserAgent(): string {
         `discord/${state.clientVersion} Chrome/${state.chromeVersion} ` +
         `Electron/${state.electronVersion} Safari/537.36`
     );
+}
+
+function hasHeader(headers: Record<string, string>, name: string): boolean {
+    const lower = name.toLowerCase();
+    return Object.keys(headers).some(key => key.toLowerCase() === lower);
 }
 
 function setHeader(headers: Record<string, string>, name: string, value: string): void {
@@ -165,10 +170,11 @@ export function applySpoofHeaders(details: OnBeforeSendHeadersListenerDetails): 
 
     setHeader(headers, "User-Agent", buildUserAgent());
 
-    // if this will change were screwed
-    setHeader(headers, "Sec-CH-UA", `"Not?A_Brand";v="24", "Chromium";v="${major}"`);
-    setHeader(headers, "Sec-CH-UA-Mobile", "?0");
-    setHeader(headers, "Sec-CH-UA-Platform", state.platform === "win" ? '"Windows"' : '"Linux"');
+    if (hasHeader(headers, "Sec-CH-UA")) {
+        setHeader(headers, "Sec-CH-UA", `"Not?A_Brand";v="24", "Chromium";v="${major}"`);
+        setHeader(headers, "Sec-CH-UA-Mobile", "?0");
+        setHeader(headers, "Sec-CH-UA-Platform", state.platform === "win" ? '"Windows"' : '"Linux"');
+    }
 
     if (/^https:\/\/(ptb\.|canary\.)?discord\.com\/api\//.test(details.url)) {
         patchSuperProperties(headers);
