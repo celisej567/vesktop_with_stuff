@@ -25,6 +25,7 @@ import { PopoutWindows } from "./utils/popout";
 import { relaunch } from "./utils/relaunch";
 import { showWindow } from "./utils/showWindow";
 import { getSpoofPropertiesPayload } from "./utils/spoof";
+import { getVoiceDevice } from "./utils/voiceDevice";
 import { isValidVencordInstall } from "./utils/vencordLoader";
 import { suppressVesktopStartupUpdatePrompt } from "./utils/vencordRenderer";
 import { VENCORD_FILES_DIR } from "./vencordFilesDir";
@@ -60,6 +61,7 @@ if (IS_DEV) {
 handleSync(IpcEvents.GET_SETTINGS, () => Settings.plain);
 handleSync(IpcEvents.GET_VERSION, () => app.getVersion());
 handleSync(IpcEvents.GET_ENABLE_HARDWARE_ACCELERATION, () => enableHardwareAcceleration);
+handle(IpcEvents.GET_VOICE_DEVICE, getVoiceDevice);
 handleSync(IpcEvents.GET_SPOOF_PROPERTIES, () => getSpoofPropertiesPayload());
 
 handleSync(

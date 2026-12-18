@@ -20,6 +20,7 @@ function createDiscordNativeShim(info: DiscordVoiceInfo, features: Set<string>) 
     // The subset of window.DiscordNative that discord_voice's index.js uses
     return {
         isRenderer: true,
+        process: { platform: process.platform },
         settings: {
             getSync: (key: string, defaultValue?: unknown) => (key in appSettings ? appSettings[key] : defaultValue),
             get: async (key: string, defaultValue?: unknown) => (key in appSettings ? appSettings[key] : defaultValue),
